@@ -1,7 +1,5 @@
 # Mozkit Wiki
 
-Hi, Welcome to the mozkit wiki!
-
 **Mozkit** is a terminal UI (TUI) system-setup kit built by the **[Mozilla Campus Club of SLIIT](sliitmozilla.org)**. It's the kind of tool you'd run on a fresh Linux machine to apply presets, configure tools, and install software packages, navigated entirely with the keyboard inside a styled terminal interface.
 
 It is a single, self-contained Go binary with no external services, databases, or network calls. All menu content and installable "scripts" are defined in TOML files that get embedded into the binary at build time. Also external scripts (written using toml) can be imported and run at run time.
