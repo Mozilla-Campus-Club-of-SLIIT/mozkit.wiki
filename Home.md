@@ -19,8 +19,9 @@ It is a single, self-contained Go binary with no external services, databases, o
 
 | blha | blha blha |
 |---|---|
-| Language | Go |
-| UI framework | Charm Bubbletea v2 (Elm-style Model/Update/View) |
-| License | Mozilla Public License 2.0 |
+| Language | [Go](https://go.dev/) |
+| UI framework | [Charm Bubbletea v2](https://github.com/charmbracelet/bubbletea) (Elm-style Model/Update/View) |
+| Styling | [Lip Gloss](https://github.com/charmbracelet/lipgloss) |
+| License | [Mozilla Public License 2.0](https://github.com/Mozilla-Campus-Club-of-SLIIT/mozkit?tab=MPL-2.0-1-ov-file) |
 | Entry point | `cmd/mozkit/main.go` |
-| Config format | TOML, embedded via `go:embed` |
+| Config format | [TOML](https://toml.io/en), embedded via [`go:embed`](https://pkg.go.dev/embed) |
