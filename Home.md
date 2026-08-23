@@ -19,7 +19,7 @@ It is a single, self-contained Go binary with no external services, databases, o
 
 | blha | blha blha |
 |---|---|
-| Language | Go 1.25 |
+| Language | Go |
 | UI framework | Charm Bubbletea v2 (Elm-style Model/Update/View) |
 | License | Mozilla Public License 2.0 |
 | Entry point | `cmd/mozkit/main.go` |
