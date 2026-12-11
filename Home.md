@@ -2,7 +2,7 @@
 
 **Mozkit** is a terminal UI (TUI) system-setup kit built by the **[Mozilla Campus Club of SLIIT](https://sliitmozilla.org/)**. It runs setup scripts and configures a fresh machine from the keyboard inside a styled terminal interface.
 
-It is a single, self-contained Go binary. All built-in scripts are TOML files embedded at build time. You can also run your own TOML scripts at runtime with `+`.
+It is a single, self-contained Go binary. All built-in scripts are TOML files embedded at build time. You can also run your own TOML scripts at runtime with `+`. The v1.0 release is codenamed **Tura (तुर)**.
 
 ## Pages
 
