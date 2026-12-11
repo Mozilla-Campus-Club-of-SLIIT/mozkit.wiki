@@ -18,8 +18,9 @@ It is a single, self-contained Go binary. All built-in scripts are TOML files em
 
 ## Quick Facts
 
-| | |
+| Fact | Value |
 |---|---|
+| Version | 0.3.0 (Tura) |
 | Language | [Go](https://go.dev/) |
 | UI framework | [Charm Bubbletea v2](https://github.com/charmbracelet/bubbletea) (Elm-style Model/Update/View) |
 | Styling | [Lip Gloss](https://github.com/charmbracelet/lipgloss) |
