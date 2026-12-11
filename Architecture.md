@@ -10,23 +10,25 @@ cmd/mozkit/main.go        Entry point — builds and runs the Bubbletea program
 internal/
   ui.go                    Root Model: navigation stack, Update/View, resize handling
   engine/
-    load_scripts.go        Reads embedded TOML → Go structs (Item, Collection, Script)
+    load_scripts.go        Reads TOML → Item, Script, Action; validates scripts
+    discover.go            Recursively finds .toml files from the launch directory
+    tools/                 One file per tool; bash.go is the fallback
   components/
     page.go                Page interface implemented by every screen
-    list.go                ListPage — the menu screen (wraps bubbles' list.Model)
-    script.go               ScriptPage — the script confirmation/detail screen
-    header.go               Logo + decorative slashes + breadcrumb bar
-    footer.go                Keybinding legend
+    list.go                ListPage — home menu and fuzzy-finder list
+    finder.go              FinderPage — custom-script picker (`+`)
+    script.go              ScriptPage — preview, overview, confirmation, execution
+    header.go              Logo + decorative slashes + breadcrumb bar
+    footer.go              Keybinding legend
   assets/
-    logo.go                 ASCII-art "MOZKIT" logo rendering
-    theme.go                 The 3-color palette (orange / white / gray)
+    logo.go                ASCII-art "MOZKIT" logo rendering
+    theme.go               Terminal-aware colour palette
+  version/
+    version.go             Version and codename injected with -ldflags
 
 scripts/
-  scripts.go                //go:embed * — embeds this entire directory into the binary
-  collection.toml            Root menu (3 categories: presets, configs, packs)
-  presets/*.toml              One TOML file per installable preset
-  configs/*.toml               One TOML file per installable config
-  packs/*.toml                  One TOML file per installable package pack
+  scripts.go               //go:embed * — embeds the flat scripts directory
+  *.toml                   One script per file, no categories
 ```
 
 ## Control flow
@@ -34,15 +36,16 @@ scripts/
 ```
 main.go
   └─ internal.NewModel()
-       └─ engine.CollectionList()   // read collection.toml
-       └─ components.NewList(...)   // build the root menu
+       └─ engine.ScriptList()        // every embedded .toml
+       └─ components.NewList(...)    // home menu
 
 tea.Program.Run()
   └─ Model.Update(msg) on every keypress / resize
-       ├─ tea.WindowSizeMsg   → store width/height
-       ├─ "enter"             → drill into a category, or open a ScriptPage
-       ├─ "esc"                → pop the navigation stack
-       └─ ctrl+c                → tea.Quit
+       ├─ tea.WindowSizeMsg  → store width/height
+       ├─ "+" on home        → components.NewFinder() → engine.DiscoverScripts()
+       ├─ "enter"            → select a script → components.NewScript()
+       ├─ "esc"              → close finder/popup or go home
+       └─ ctrl+c             → tea.Quit
   └─ Model.View() on every frame
        └─ renders Header + content.View() + Footer, centered/padded
 ```
@@ -55,42 +58,42 @@ tea.Program.Run()
 type Model struct {
     width   int
     height  int
-    content components.Page   // currently displayed screen (ListPage or ScriptPage)
+    content components.Page   // currently displayed screen
     stack   []engine.Item     // breadcrumb trail of selections made so far
 }
 ```
 
-- **Root screen** — `ListPage` populated by `engine.CollectionList()`, showing the 3 top-level categories from `scripts/collection.toml`.
-- **Enter on a category** (stack is empty) — pushes that `Item` onto `stack`, then reloads the list with `engine.ScriptList(item.Target)`, which lists every `.toml` file inside that category's folder (e.g. `scripts/presets/`).
-- **Enter on a script** (stack already has 1+ items) — pushes the `Item` onto `stack` again and swaps `content` to a new `components.ScriptPage`, which loads and displays that script's actions via `engine.LoadScript(item.Target)`.
-- **Esc** — pops one level off `stack`:
-  - From a `ScriptPage`, returns to the category's script list.
-  - From a category's script list, returns to the root collection list.
-  - At the root, does nothing.
-- The header's breadcrumb (`mozkit://presets/...`) is rendered directly from `stack`'s titles, so it always reflects the current depth.
+- **Home screen** — `ListPage` populated by `engine.ScriptList()`, showing every embedded script in one sorted list.
+- **Enter on a script** — pushes the `Item` onto `stack` and swaps `content` to a new `components.ScriptPage`.
+- **`+` on the home screen** — swaps `content` to a `FinderPage` built from `engine.DiscoverScripts()`.
+- **Selecting a custom script** — loads it from disk and opens the same `ScriptPage` used by embedded scripts.
+- **Esc** — closes the finder or popup, or pops one level off `stack` and returns home.
+- The header's breadcrumb (`mozkit://{codename}/{version}/...`) is rendered directly from `stack`'s titles, so it always reflects the current depth.
 
-## Polymorphic screens: the `Page` interface
+## Script lifecycle
 
-Both `ListPage` and `ScriptPage` implement:
+1. `ScriptList()` reads the root of the embedded `scripts/` FS, decodes every `.toml`, validates `title`, `description`, and `target`, and sorts by title.
+2. `+` calls `DiscoverScripts()`, which walks the launch directory, skips `.git`, `node_modules`, and hidden dirs, and returns `.toml` paths.
+3. `NewScript()` loads either the embedded file or the disk file. `LoadScriptFromDisk()` returns a friendly error instead of exiting, so a bad custom script does not kill the app.
+4. The preview lists action descriptions. `ctrl+o` toggles the overview, which lists each action's tool and arguments.
+5. `enter` opens the confirmation popup. The user must type the random phrase exactly; a mismatch keeps the popup open.
+6. Actions run in order through the tool registry. `bash` is the fallback. Output streams into a viewport.
+7. `esc` in a form or popup cancels the script.
 
-```go
-type Page interface {
-    Update(msg tea.Msg) (Page, tea.Cmd)
-    View() string
-    SetSize(width, height int) Page
-}
-```
+## Tool dispatch
 
-This lets `Model` hold a single `content Page` field and treat both screen types uniformly — `ui.go` doesn't need type-specific branches except when it needs to inspect *which* concrete screen is active (e.g. to read the selected list item, it type-asserts `m.content.(components.ListPage)`).
+Each tool lives in `internal/engine/tools/` and declares the arguments it expects. The action's `tool` field selects it; `bash` handles the fallback case. The same declaration powers validation and the overview.
+
+`sudo = true` marks an action as privileged. The sudo session checks the environment once and reuses the password for the rest of the run, so the user types it at most once.
 
 ## Rendering pipeline
 
 `Model.View()`:
-1. Checks terminal size against a minimum (101×21) via `sizeCheck` — below that, shows a "resize your terminal" message instead of the app.
-2. Renders `components.Header(width, breadcrumbs...)` (logo + decorative slashes + breadcrumb bar).
-3. Renders `components.Footer()` (keybinding legend).
-4. Computes remaining vertical space and calls `m.content.SetSize(...)` so the active screen fills exactly the space between header and footer.
-5. Joins header / blank line / content / blank line / footer vertically, then wraps the whole thing in `Padding(1)`.
-6. Returns a `tea.View` with `AltScreen = true` (full-screen terminal mode).
 
-See also: [Components](Components.md) for a per-file breakdown, and [Engine & Data Model](Engine-And-Data-Model.md) for how the TOML data becomes these `Item`/`Script` structs.
+1. Checks the terminal size against a minimum (101×21) and shows a resize message below that.
+2. Renders `components.Header(width, breadcrumbs...)`.
+3. Renders the active page between the header and footer.
+4. Computes the remaining vertical space and calls `content.SetSize(...)`.
+5. Wraps everything in padding and returns a `tea.View` with `AltScreen = true`.
+
+See also: [Components](Components.md) and [Engine & Data Model](Engine-And-Data-Model.md).
